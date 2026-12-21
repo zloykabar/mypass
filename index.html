@@ -113,6 +113,28 @@
     .field input:focus {
       border-color: #5a5aff;
     }
+    .field .value-row {
+      display: flex;
+      gap: 8px;
+      align-items: stretch;
+    }
+    .field .value-row .value {
+      flex: 1;
+    }
+    .btn-toggle {
+      background: #2e2e4e;
+      color: #a0a0ff;
+      border: 1px solid #5a5aff;
+      border-radius: 8px;
+      padding: 0 14px;
+      font-size: 0.85rem;
+      cursor: pointer;
+      white-space: nowrap;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .btn-toggle:active {
+      background: #3a3a5e;
+    }
     dialog button {
       margin-top: 16px;
       width: 100%;
@@ -198,9 +220,97 @@
     .steps li {
       margin-bottom: 6px;
     }
+
+    /* ===== Экран блокировки ===== */
+    #lockScreen {
+      position: fixed;
+      inset: 0;
+      background: #0f0f1a;
+      z-index: 9999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    #lockScreen.hidden {
+      display: none;
+    }
+    .lock-box {
+      width: 100%;
+      max-width: 360px;
+      background: #1e1e2e;
+      border: 1px solid #3a3a5e;
+      border-radius: 16px;
+      padding: 28px 24px;
+      text-align: center;
+    }
+    .lock-box .lock-icon {
+      font-size: 2.5rem;
+      margin-bottom: 12px;
+    }
+    .lock-box h2 {
+      font-size: 1.15rem;
+      color: #a0a0ff;
+      margin-bottom: 8px;
+    }
+    .lock-box p {
+      font-size: 0.85rem;
+      color: #888;
+      margin-bottom: 18px;
+      line-height: 1.4;
+    }
+    .lock-box input {
+      width: 100%;
+      background: #0f0f1a;
+      color: #e0e0e0;
+      border: 1px solid #2e2e4e;
+      border-radius: 10px;
+      padding: 14px;
+      font-size: 1rem;
+      text-align: center;
+      outline: none;
+      -webkit-appearance: none;
+      margin-bottom: 12px;
+    }
+    .lock-box input:focus {
+      border-color: #5a5aff;
+    }
+    .lock-box button {
+      width: 100%;
+      padding: 14px;
+      background: #5a5aff;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lock-box button:active {
+      background: #7a7aff;
+    }
+    .lock-error {
+      color: #e05555;
+      font-size: 0.85rem;
+      margin-top: 10px;
+      min-height: 1.2em;
+    }
   </style>
 </head>
 <body>
+
+  <!-- ===== Экран блокировки ===== -->
+  <div id="lockScreen">
+    <div class="lock-box">
+      <div class="lock-icon">🔒</div>
+      <h2 id="lockTitle">Введите пароль</h2>
+      <p id="lockHint">Для доступа к сейфу введите пароль.</p>
+      <input id="lockInput" type="password" placeholder="Пароль" autocomplete="off">
+      <button onclick="tryUnlock()">Войти</button>
+      <div class="lock-error" id="lockError"></div>
+    </div>
+  </div>
+
   <h1>🔐 Мой сейф паролей</h1>
   <div id="list" class="service-list"></div>
   <p id="empty" class="empty-tip" style="display:none;">Пока нет записей. Нажмите «Добавить», чтобы создать первую.</p>
@@ -219,7 +329,10 @@
     </div>
     <div class="field">
       <label>Пароль</label>
-      <div id="dialogPass" class="value"></div>
+      <div class="value-row">
+        <div id="dialogPass" class="value">••••••••</div>
+        <button class="btn-toggle" id="togglePassBtn" onclick="togglePass()">Показать</button>
+      </div>
     </div>
     <div class="row-buttons">
       <button class="danger" onclick="deleteCurrent()">Удалить</button>
@@ -257,8 +370,10 @@
 
   <script>
     const STORAGE_KEY = 'my-password-vault';
+    const MASTER_HASH_KEY = 'my-vault-master-hash';
     let DATA = [];
     let currentIndex = -1;
+    let currentPassVisible = false;
     let deferredPrompt = null;
 
     const listEl = document.getElementById('list');
@@ -267,6 +382,86 @@
     const addDialog = document.getElementById('addDialog');
     const installDialog = document.getElementById('installDialog');
     const installBtn = document.getElementById('installBtn');
+    const lockScreen = document.getElementById('lockScreen');
+    const lockInput = document.getElementById('lockInput');
+    const lockError = document.getElementById('lockError');
+
+    // ===== SHA-256 =====
+    async function sha256(text) {
+      const enc = new TextEncoder().encode(text);
+      const buf = await crypto.subtle.digest('SHA-256', enc);
+      return Array.from(new Uint8Array(buf))
+        .map(b => b.toString(16).padStart(2, '0'))
+        .join('');
+    }
+
+    // ===== Блокировка =====
+    let isSettingUp = false;
+
+    function showLockScreen() {
+      const stored = localStorage.getItem(MASTER_HASH_KEY);
+      isSettingUp = !stored;
+      if (isSettingUp) {
+        document.getElementById('lockTitle').textContent = 'Задайте пароль';
+        document.getElementById('lockHint').textContent =
+          'Придумайте пароль для входа в приложение. Он будет запрашиваться при каждом запуске.';
+        document.getElementById('lockInput').placeholder = 'Новый пароль';
+      } else {
+        document.getElementById('lockTitle').textContent = 'Введите пароль';
+        document.getElementById('lockHint').textContent =
+          'Для доступа к сейфу введите пароль.';
+        document.getElementById('lockInput').placeholder = 'Пароль';
+      }
+      lockInput.value = '';
+      lockError.textContent = '';
+      lockScreen.classList.remove('hidden');
+      setTimeout(() => lockInput.focus(), 100);
+    }
+
+    function hideLockScreen() {
+      lockScreen.classList.add('hidden');
+    }
+
+    async function tryUnlock() {
+      const val = lockInput.value;
+      lockError.textContent = '';
+
+      if (isSettingUp) {
+        if (val.length < 4) {
+          lockError.textContent = 'Пароль должен быть минимум 4 символа';
+          return;
+        }
+        const hash = await sha256(val);
+        localStorage.setItem(MASTER_HASH_KEY, hash);
+        hideLockScreen();
+        return;
+      }
+
+      const stored = localStorage.getItem(MASTER_HASH_KEY);
+      const hash = await sha256(val);
+      if (hash === stored) {
+        hideLockScreen();
+      } else {
+        lockError.textContent = 'Неверный пароль';
+        lockInput.value = '';
+        lockInput.focus();
+      }
+    }
+
+    // Enter в поле пароля
+    lockInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') tryUnlock();
+    });
+
+    // Блокировка при возврате на вкладку (если приложение уже настроено)
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && !isSettingUp) {
+        // Блокируем только если пароль уже задан
+        if (localStorage.getItem(MASTER_HASH_KEY)) {
+          showLockScreen();
+        }
+      }
+    });
 
     // ===== beforeinstallprompt (Chrome / Android) =====
     window.addEventListener('beforeinstallprompt', (e) => {
@@ -279,14 +474,12 @@
       installBtn.style.display = 'none';
     });
 
-    // Если приложение уже запущено как standalone — прячем кнопку
     if (window.matchMedia('(display-mode: standalone)').matches ||
         window.navigator.standalone === true) {
       installBtn.style.display = 'none';
     }
 
     function installApp() {
-      // Chrome/Android: системное окно установки
       if (deferredPrompt) {
         deferredPrompt.prompt();
         deferredPrompt.userChoice.then((choice) => {
@@ -298,7 +491,6 @@
         return;
       }
 
-      // iOS / прочие — пошаговая инструкция
       const ua = navigator.userAgent;
       const isIOS = /iPad|iPhone|iPod/.test(ua) && !window.MSStream;
       const isAndroid = /Android/.test(ua);
@@ -350,7 +542,7 @@
       installDialog.showModal();
     }
 
-    // ===== Работа с данными =====
+    // ===== Данные =====
     function load() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -382,11 +574,28 @@
 
     function showDetail(idx) {
       currentIndex = idx;
+      currentPassVisible = false;
       const item = DATA[idx];
       document.getElementById('dialogTitle').textContent = item.name;
       document.getElementById('dialogUser').textContent = item.user || '—';
-      document.getElementById('dialogPass').textContent = item.pass || '—';
+      document.getElementById('dialogPass').textContent = '••••••••';
+      document.getElementById('togglePassBtn').textContent = 'Показать';
       detailDialog.showModal();
+    }
+
+    function togglePass() {
+      if (currentIndex < 0) return;
+      const item = DATA[currentIndex];
+      const passEl = document.getElementById('dialogPass');
+      const btn = document.getElementById('togglePassBtn');
+      currentPassVisible = !currentPassVisible;
+      if (currentPassVisible) {
+        passEl.textContent = item.pass || '—';
+        btn.textContent = 'Скрыть';
+      } else {
+        passEl.textContent = '••••••••';
+        btn.textContent = 'Показать';
+      }
     }
 
     function deleteCurrent() {
@@ -433,8 +642,10 @@
       });
     }
 
+    // ===== Старт =====
     load();
     render();
+    showLockScreen();
   </script>
 </body>
 </html>
