@@ -113,26 +113,30 @@
     .field input:focus {
       border-color: #5a5aff;
     }
-    .field .value-row {
-      display: flex;
-      gap: 8px;
-      align-items: stretch;
+    .pass-row {
+      background: #0f0f1a;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-family: monospace;
+      font-size: 1rem;
+      word-break: break-all;
+      border: 1px solid #2e2e4e;
     }
-    .field .value-row .value {
-      flex: 1;
-    }
-    .btn-toggle {
+    .btn-show {
+      display: block;
+      width: 100%;
+      margin-top: 10px;
+      padding: 12px;
       background: #2e2e4e;
       color: #a0a0ff;
       border: 1px solid #5a5aff;
-      border-radius: 8px;
-      padding: 0 14px;
-      font-size: 0.85rem;
+      border-radius: 10px;
+      font-size: 0.95rem;
+      font-weight: 600;
       cursor: pointer;
-      white-space: nowrap;
       -webkit-tap-highlight-color: transparent;
     }
-    .btn-toggle:active {
+    .btn-show:active {
       background: #3a3a5e;
     }
     dialog button {
@@ -324,15 +328,13 @@
   <dialog id="detailDialog">
     <h2 id="dialogTitle"></h2>
     <div class="field">
-      <label>Логин / Email</label>
+      <label>Логин</label>
       <div id="dialogUser" class="value"></div>
     </div>
     <div class="field">
       <label>Пароль</label>
-      <div class="value-row">
-        <div id="dialogPass" class="value">••••••••</div>
-        <button class="btn-toggle" id="togglePassBtn" onclick="togglePass()">Показать</button>
-      </div>
+      <div id="dialogPass" class="pass-row">••••••••</div>
+      <button class="btn-show" id="togglePassBtn" onclick="togglePass()">Показать</button>
     </div>
     <div class="row-buttons">
       <button class="danger" onclick="deleteCurrent()">Удалить</button>
@@ -375,6 +377,7 @@
     let currentIndex = -1;
     let currentPassVisible = false;
     let deferredPrompt = null;
+    let isSettingUp = false;
 
     const listEl = document.getElementById('list');
     const emptyEl = document.getElementById('empty');
@@ -396,8 +399,6 @@
     }
 
     // ===== Блокировка =====
-    let isSettingUp = false;
-
     function showLockScreen() {
       const stored = localStorage.getItem(MASTER_HASH_KEY);
       isSettingUp = !stored;
@@ -448,22 +449,19 @@
       }
     }
 
-    // Enter в поле пароля
     lockInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') tryUnlock();
     });
 
-    // Блокировка при возврате на вкладку (если приложение уже настроено)
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && !isSettingUp) {
-        // Блокируем только если пароль уже задан
         if (localStorage.getItem(MASTER_HASH_KEY)) {
           showLockScreen();
         }
       }
     });
 
-    // ===== beforeinstallprompt (Chrome / Android) =====
+    // ===== beforeinstallprompt =====
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
       deferredPrompt = e;
