@@ -5,11 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Мой сейф паролей</title>
 
-  <!-- PWA -->
   <link rel="manifest" href="/my-vault/manifest.json">
   <meta name="theme-color" content="#1a1a2e">
 
-  <!-- iOS PWA -->
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Сейф">
@@ -270,8 +268,9 @@
       border: 1px solid #2e2e4e;
       border-radius: 10px;
       padding: 14px;
-      font-size: 1rem;
+      font-size: 1.2rem;
       text-align: center;
+      letter-spacing: 8px;
       outline: none;
       -webkit-appearance: none;
       margin-bottom: 12px;
@@ -289,15 +288,30 @@
       font-size: 1rem;
       font-weight: 600;
       cursor: pointer;
+      margin-top: 8px;
     }
     .lock-box button:active {
       background: #7a7aff;
+    }
+    .btn-faceid {
+      background: #2e2e4e !important;
+      border: 1px solid #5a5aff !important;
+      color: #a0a0ff !important;
+      margin-top: 10px !important;
+    }
+    .btn-faceid:active {
+      background: #3a3a5e !important;
     }
     .lock-error {
       color: #e05555;
       font-size: 0.85rem;
       margin-top: 10px;
       min-height: 1.2em;
+    }
+    .lock-divider {
+      color: #555;
+      font-size: 0.8rem;
+      margin: 12px 0 4px;
     }
   </style>
 </head>
@@ -308,9 +322,14 @@
     <div class="lock-box">
       <div class="lock-icon">🔒</div>
       <h2 id="lockTitle">Введите пароль</h2>
-      <p id="lockHint">Для доступа к сейфу введите пароль.</p>
-      <input id="lockInput" type="password" placeholder="Пароль" autocomplete="off">
+      <p id="lockHint">Для доступа к сейфу введите цифровой пароль.</p>
+
+      <input id="lockInput" type="password" inputmode="numeric" pattern="[0-9]*" placeholder="Цифры" autocomplete="off" maxlength="12">
       <button onclick="tryUnlock()">Войти</button>
+
+      <div class="lock-divider" id="faceIdDivider" style="display:none;">или</div>
+      <button class="btn-faceid" id="faceIdBtn" onclick="tryFaceId()" style="display:none;">😊 Войти по Face ID</button>
+
       <div class="lock-error" id="lockError"></div>
     </div>
   </div>
@@ -373,6 +392,7 @@
   <script>
     const STORAGE_KEY = 'my-password-vault';
     const MASTER_HASH_KEY = 'my-vault-master-hash';
+    const FACEID_CRED_KEY = 'my-vault-faceid-cred';
     let DATA = [];
     let currentIndex = -1;
     let currentPassVisible = false;
@@ -388,6 +408,8 @@
     const lockScreen = document.getElementById('lockScreen');
     const lockInput = document.getElementById('lockInput');
     const lockError = document.getElementById('lockError');
+    const faceIdBtn = document.getElementById('faceIdBtn');
+    const faceIdDivider = document.getElementById('faceIdDivider');
 
     // ===== SHA-256 =====
     async function sha256(text) {
@@ -398,24 +420,124 @@
         .join('');
     }
 
+    // ===== Проверка поддержки WebAuthn / Face ID =====
+    async function isFaceIdAvailable() {
+      if (!window.PublicKeyCredential) return false;
+      try {
+        return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+      } catch (e) {
+        return false;
+      }
+    }
+
+    // ===== Показать кнопку Face ID =====
+    async function updateFaceIdButton() {
+      const available = await isFaceIdAvailable();
+      const hasCred = !!localStorage.getItem(FACEID_CRED_KEY);
+      // Показываем кнопку только если Face ID доступен и уже была регистрация
+      if (available && hasCred && !isSettingUp) {
+        faceIdBtn.style.display = 'block';
+        faceIdDivider.style.display = 'block';
+      } else {
+        faceIdBtn.style.display = 'none';
+        faceIdDivider.style.display = 'none';
+      }
+    }
+
+    // ===== Регистрация Face ID (WebAuthn) =====
+    async function registerFaceId() {
+      try {
+        const challenge = crypto.getRandomValues(new Uint8Array(32));
+        const userId = crypto.getRandomValues(new Uint8Array(16));
+
+        const publicKey = {
+          challenge: challenge,
+          rp: { name: 'Мой сейф паролей' },
+          user: {
+            id: userId,
+            name: 'vault-user',
+            displayName: 'Vault User'
+          },
+          pubKeyCredParams: [
+            { type: 'public-key', alg: -7 },
+            { type: 'public-key', alg: -257 }
+          ],
+          authenticatorSelection: {
+            authenticatorAttachment: 'platform',
+            userVerification: 'required'
+          },
+          timeout: 60000,
+          attestation: 'none'
+        };
+
+        const credential = await navigator.credentials.create({ publicKey });
+        if (credential) {
+          // Сохраняем credential ID для последующей аутентификации
+          const credId = btoa(String.fromCharCode(...new Uint8Array(credential.rawId)));
+          localStorage.setItem(FACEID_CRED_KEY, credId);
+          return true;
+        }
+        return false;
+      } catch (e) {
+        console.warn('Face ID registration failed:', e);
+        return false;
+      }
+    }
+
+    // ===== Аутентификация по Face ID =====
+    async function tryFaceId() {
+      lockError.textContent = '';
+      try {
+        const credIdB64 = localStorage.getItem(FACEID_CRED_KEY);
+        if (!credIdB64) {
+          lockError.textContent = 'Face ID не настроен';
+          return;
+        }
+
+        const credId = Uint8Array.from(atob(credIdB64), c => c.charCodeAt(0));
+        const challenge = crypto.getRandomValues(new Uint8Array(32));
+
+        const publicKey = {
+          challenge: challenge,
+          allowCredentials: [{
+            type: 'public-key',
+            id: credId
+          }],
+          userVerification: 'required',
+          timeout: 60000
+        };
+
+        const assertion = await navigator.credentials.get({ publicKey });
+        if (assertion) {
+          hideLockScreen();
+        } else {
+          lockError.textContent = 'Face ID не прошёл';
+        }
+      } catch (e) {
+        console.warn('Face ID auth failed:', e);
+        lockError.textContent = 'Face ID не прошёл. Введите пароль.';
+      }
+    }
+
     // ===== Блокировка =====
     function showLockScreen() {
       const stored = localStorage.getItem(MASTER_HASH_KEY);
       isSettingUp = !stored;
       if (isSettingUp) {
-        document.getElementById('lockTitle').textContent = 'Задайте пароль';
+        document.getElementById('lockTitle').textContent = 'Задайте цифровой пароль';
         document.getElementById('lockHint').textContent =
-          'Придумайте пароль для входа в приложение. Он будет запрашиваться при каждом запуске.';
-        document.getElementById('lockInput').placeholder = 'Новый пароль';
+          'Придумайте пароль только из цифр (минимум 4). Он будет запрашиваться при каждом запуске.';
+        lockInput.placeholder = 'Только цифры';
       } else {
         document.getElementById('lockTitle').textContent = 'Введите пароль';
         document.getElementById('lockHint').textContent =
-          'Для доступа к сейфу введите пароль.';
-        document.getElementById('lockInput').placeholder = 'Пароль';
+          'Для доступа к сейфу введите цифровой пароль.';
+        lockInput.placeholder = 'Цифры';
       }
       lockInput.value = '';
       lockError.textContent = '';
       lockScreen.classList.remove('hidden');
+      updateFaceIdButton();
       setTimeout(() => lockInput.focus(), 100);
     }
 
@@ -427,13 +549,27 @@
       const val = lockInput.value;
       lockError.textContent = '';
 
+      // Проверка: только цифры
+      if (!/^\d+$/.test(val)) {
+        lockError.textContent = 'Пароль должен содержать только цифры';
+        return;
+      }
+
       if (isSettingUp) {
         if (val.length < 4) {
-          lockError.textContent = 'Пароль должен быть минимум 4 символа';
+          lockError.textContent = 'Пароль должен быть минимум 4 цифры';
           return;
         }
         const hash = await sha256(val);
         localStorage.setItem(MASTER_HASH_KEY, hash);
+        // После задания пароля предлагаем настроить Face ID
+        const faceAvailable = await isFaceIdAvailable();
+        if (faceAvailable) {
+          const ok = await registerFaceId();
+          if (!ok) {
+            console.warn('Face ID не настроен, но пароль работает');
+          }
+        }
         hideLockScreen();
         return;
       }
@@ -451,6 +587,11 @@
 
     lockInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') tryUnlock();
+    });
+
+    // Разрешаем ввод только цифр
+    lockInput.addEventListener('input', (e) => {
+      e.target.value = e.target.value.replace(/\D/g, '');
     });
 
     document.addEventListener('visibilitychange', () => {
