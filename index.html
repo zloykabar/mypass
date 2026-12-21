@@ -2,23 +2,31 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Мой сейф паролей</title>
-  <link rel="manifest" href="manifest.json">
+
+  <!-- PWA -->
+  <link rel="manifest" href="/my-vault/manifest.json">
   <meta name="theme-color" content="#1a1a2e">
+
+  <!-- iOS PWA -->
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Сейф">
-  <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%235a5aff'/><text x='50' y='68' font-size='50' text-anchor='middle' fill='white'>🔐</text></svg>">
+  <link rel="apple-touch-icon" sizes="180x180" href="/my-vault/apple-touch-icon.png">
+
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    html, body {
       background: #0f0f1a;
       color: #e0e0e0;
-      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      min-height: 100%;
+    }
+    body {
       padding: 20px;
-      padding-bottom: 150px;
+      padding-top: calc(20px + env(safe-area-inset-top));
+      padding-bottom: calc(160px + env(safe-area-inset-bottom));
     }
     h1 {
       text-align: center;
@@ -44,8 +52,9 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      -webkit-tap-highlight-color: transparent;
     }
-    .service-item:hover {
+    .service-item:active {
       background: #2a2a3e;
       border-color: #5a5aff;
     }
@@ -99,6 +108,7 @@
       font-size: 1rem;
       font-family: monospace;
       outline: none;
+      -webkit-appearance: none;
     }
     .field input:focus {
       border-color: #5a5aff;
@@ -114,13 +124,13 @@
       font-size: 1rem;
       cursor: pointer;
     }
-    dialog button:hover {
+    dialog button:active {
       background: #7a7aff;
     }
     dialog button.danger {
       background: #e05555;
     }
-    dialog button.danger:hover {
+    dialog button.danger:active {
       background: #ff7070;
     }
     .empty-tip {
@@ -133,7 +143,7 @@
       bottom: 0;
       left: 0;
       right: 0;
-      padding: 12px 20px 20px;
+      padding: 12px 20px calc(20px + env(safe-area-inset-bottom));
       background: linear-gradient(to top, #0f0f1a 70%, transparent);
       display: flex;
       flex-direction: column;
@@ -150,12 +160,13 @@
       font-size: 1.05rem;
       font-weight: 600;
       cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
     }
     .add-btn {
       background: #5a5aff;
       box-shadow: 0 4px 20px rgba(90, 90, 255, 0.4);
     }
-    .add-btn:hover {
+    .add-btn:active {
       background: #7a7aff;
     }
     .install-btn {
@@ -163,7 +174,7 @@
       border: 1px solid #5a5aff;
       color: #a0a0ff;
     }
-    .install-btn:hover {
+    .install-btn:active {
       background: #3a3a5e;
     }
     .row-buttons {
@@ -257,11 +268,10 @@
     const installDialog = document.getElementById('installDialog');
     const installBtn = document.getElementById('installBtn');
 
-    // ===== Слушаем beforeinstallprompt (Chrome/Android) =====
+    // ===== beforeinstallprompt (Chrome / Android) =====
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
       deferredPrompt = e;
-      installBtn.style.display = 'block';
     });
 
     window.addEventListener('appinstalled', () => {
@@ -276,7 +286,7 @@
     }
 
     function installApp() {
-      // 1. Если Chrome дал deferredPrompt — показываем системное окно
+      // Chrome/Android: системное окно установки
       if (deferredPrompt) {
         deferredPrompt.prompt();
         deferredPrompt.userChoice.then((choice) => {
@@ -288,7 +298,7 @@
         return;
       }
 
-      // 2. Определяем платформу и показываем инструкцию
+      // iOS / прочие — пошаговая инструкция
       const ua = navigator.userAgent;
       const isIOS = /iPad|iPhone|iPod/.test(ua) && !window.MSStream;
       const isAndroid = /Android/.test(ua);
@@ -416,10 +426,10 @@
       return div.innerHTML;
     }
 
-    // ===== Регистрация service worker (нужен для PWA) =====
+    // ===== Service Worker =====
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('sw.js').catch(() => {});
+        navigator.serviceWorker.register('/my-vault/sw.js', { scope: '/my-vault/' }).catch(() => {});
       });
     }
 
