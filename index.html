@@ -6,6 +6,10 @@
   <title>Мой сейф паролей</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#1a1a2e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Сейф">
+  <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%235a5aff'/><text x='50' y='68' font-size='50' text-anchor='middle' fill='white'>🔐</text></svg>">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -14,7 +18,7 @@
       color: #e0e0e0;
       min-height: 100vh;
       padding: 20px;
-      padding-bottom: 90px;
+      padding-bottom: 150px;
     }
     h1 {
       text-align: center;
@@ -124,25 +128,43 @@
       color: #666;
       margin-top: 40px;
     }
-    .add-btn {
+    .bottom-bar {
       position: fixed;
-      bottom: 24px;
-      left: 50%;
-      transform: translateX(-50%);
-      width: calc(100% - 40px);
+      bottom: 0;
+      left: 0;
+      right: 0;
+      padding: 12px 20px 20px;
+      background: linear-gradient(to top, #0f0f1a 70%, transparent);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
       max-width: 500px;
+      margin: 0 auto;
+    }
+    .add-btn, .install-btn {
+      width: 100%;
       padding: 16px;
-      background: #5a5aff;
       color: #fff;
       border: none;
       border-radius: 14px;
       font-size: 1.05rem;
       font-weight: 600;
       cursor: pointer;
+    }
+    .add-btn {
+      background: #5a5aff;
       box-shadow: 0 4px 20px rgba(90, 90, 255, 0.4);
     }
     .add-btn:hover {
       background: #7a7aff;
+    }
+    .install-btn {
+      background: #2e2e4e;
+      border: 1px solid #5a5aff;
+      color: #a0a0ff;
+    }
+    .install-btn:hover {
+      background: #3a3a5e;
     }
     .row-buttons {
       display: flex;
@@ -153,6 +175,18 @@
       margin-top: 0;
       flex: 1;
     }
+    .steps {
+      font-size: 0.9rem;
+      line-height: 1.6;
+      color: #c0c0d0;
+    }
+    .steps ol {
+      padding-left: 20px;
+      margin-top: 8px;
+    }
+    .steps li {
+      margin-bottom: 6px;
+    }
   </style>
 </head>
 <body>
@@ -160,7 +194,10 @@
   <div id="list" class="service-list"></div>
   <p id="empty" class="empty-tip" style="display:none;">Пока нет записей. Нажмите «Добавить», чтобы создать первую.</p>
 
-  <button class="add-btn" onclick="openAdd()">＋ Добавить</button>
+  <div class="bottom-bar">
+    <button class="install-btn" id="installBtn" onclick="installApp()">📲 Создать ярлык на главном экране</button>
+    <button class="add-btn" onclick="openAdd()">＋ Добавить</button>
+  </div>
 
   <!-- Диалог просмотра записи -->
   <dialog id="detailDialog">
@@ -200,16 +237,110 @@
     </div>
   </dialog>
 
+  <!-- Диалог инструкции по установке -->
+  <dialog id="installDialog">
+    <h2 id="installTitle">Установка ярлыка</h2>
+    <div id="installContent" class="steps"></div>
+    <button onclick="document.getElementById('installDialog').close()">Понятно</button>
+  </dialog>
+
   <script>
     const STORAGE_KEY = 'my-password-vault';
     let DATA = [];
     let currentIndex = -1;
+    let deferredPrompt = null;
 
     const listEl = document.getElementById('list');
     const emptyEl = document.getElementById('empty');
     const detailDialog = document.getElementById('detailDialog');
     const addDialog = document.getElementById('addDialog');
+    const installDialog = document.getElementById('installDialog');
+    const installBtn = document.getElementById('installBtn');
 
+    // ===== Слушаем beforeinstallprompt (Chrome/Android) =====
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      installBtn.style.display = 'block';
+    });
+
+    window.addEventListener('appinstalled', () => {
+      deferredPrompt = null;
+      installBtn.style.display = 'none';
+    });
+
+    // Если приложение уже запущено как standalone — прячем кнопку
+    if (window.matchMedia('(display-mode: standalone)').matches ||
+        window.navigator.standalone === true) {
+      installBtn.style.display = 'none';
+    }
+
+    function installApp() {
+      // 1. Если Chrome дал deferredPrompt — показываем системное окно
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        deferredPrompt.userChoice.then((choice) => {
+          if (choice.outcome === 'accepted') {
+            installBtn.style.display = 'none';
+          }
+          deferredPrompt = null;
+        });
+        return;
+      }
+
+      // 2. Определяем платформу и показываем инструкцию
+      const ua = navigator.userAgent;
+      const isIOS = /iPad|iPhone|iPod/.test(ua) && !window.MSStream;
+      const isAndroid = /Android/.test(ua);
+      const isSafari = /^((?!chrome|android).)*safari/i.test(ua);
+
+      if (isIOS) {
+        showInstallHelp(
+          'Установка на iPhone / iPad',
+          `<ol>
+            <li>Нажмите кнопку <b>«Поделиться»</b> (квадрат со стрелкой вверх) внизу экрана Safari.</li>
+            <li>Прокрутите вниз и выберите <b>«На экран "Домой"»</b>.</li>
+            <li>Нажмите <b>«Добавить»</b> в правом верхнем углу.</li>
+            <li>Готово — иконка появится на главном экране.</li>
+          </ol>`
+        );
+      } else if (isAndroid) {
+        showInstallHelp(
+          'Установка на Android',
+          `<ol>
+            <li>Нажмите меню <b>⋮</b> (три точки) в правом верхнем углу Chrome.</li>
+            <li>Выберите <b>«Установить приложение»</b> или <b>«Добавить на главный экран»</b>.</li>
+            <li>Подтвердите установку.</li>
+            <li>Готово — иконка появится на главном экране.</li>
+          </ol>`
+        );
+      } else if (isSafari) {
+        showInstallHelp(
+          'Установка в Safari (macOS)',
+          `<ol>
+            <li>В меню <b>Файл</b> выберите <b>«Добавить в Dock»</b>.</li>
+            <li>Или нажмите кнопку <b>«Поделиться»</b> и выберите <b>«Добавить в Dock»</b>.</li>
+          </ol>`
+        );
+      } else {
+        showInstallHelp(
+          'Установка на компьютере',
+          `<ol>
+            <li>В Chrome нажмите значок <b>установки</b> (монитор со стрелкой) в адресной строке.</li>
+            <li>Или меню <b>⋮</b> → <b>«Сохранить и поделиться»</b> → <b>«Установить страницу как приложение»</b>.</li>
+            <li>В Edge: меню <b>…</b> → <b>«Приложения»</b> → <b>«Установить этот сайт как приложение»</b>.</li>
+          </ol>`
+        );
+      }
+    }
+
+    function showInstallHelp(title, html) {
+      document.getElementById('installTitle').textContent = title;
+      document.getElementById('installContent').innerHTML = html;
+      installDialog.showModal();
+    }
+
+    // ===== Работа с данными =====
     function load() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -283,6 +414,13 @@
       const div = document.createElement('div');
       div.textContent = str;
       return div.innerHTML;
+    }
+
+    // ===== Регистрация service worker (нужен для PWA) =====
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+      });
     }
 
     load();
