@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Мой сейф паролей</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#1a1a2e">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f0f1a;
+      color: #e0e0e0;
+      min-height: 100vh;
+      padding: 20px;
+    }
+    h1 {
+      text-align: center;
+      font-size: 1.5rem;
+      margin-bottom: 24px;
+      color: #a0a0ff;
+    }
+    .service-list {
+      max-width: 500px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .service-item {
+      background: #1e1e2e;
+      border: 1px solid #2e2e4e;
+      border-radius: 12px;
+      padding: 16px 20px;
+      cursor: pointer;
+      transition: background 0.2s, border-color 0.2s;
+      font-size: 1rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .service-item:hover {
+      background: #2a2a3e;
+      border-color: #5a5aff;
+    }
+    .service-item .arrow {
+      color: #5a5aff;
+      font-size: 1.2rem;
+    }
+    dialog {
+      background: #1e1e2e;
+      color: #e0e0e0;
+      border: 1px solid #3a3a5e;
+      border-radius: 16px;
+      padding: 24px;
+      max-width: 400px;
+      width: 90%;
+      margin: auto;
+    }
+    dialog::backdrop {
+      background: rgba(0, 0, 0, 0.7);
+    }
+    dialog h2 {
+      font-size: 1.2rem;
+      margin-bottom: 16px;
+      color: #a0a0ff;
+    }
+    .field {
+      margin-bottom: 12px;
+    }
+    .field label {
+      display: block;
+      font-size: 0.8rem;
+      color: #888;
+      margin-bottom: 4px;
+    }
+    .field .value {
+      background: #0f0f1a;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-family: monospace;
+      font-size: 1rem;
+      word-break: break-all;
+      border: 1px solid #2e2e4e;
+    }
+    dialog button {
+      margin-top: 16px;
+      width: 100%;
+      padding: 12px;
+      background: #5a5aff;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-size: 1rem;
+      cursor: pointer;
+    }
+    dialog button:hover {
+      background: #7a7aff;
+    }
+    .empty-tip {
+      text-align: center;
+      color: #666;
+      margin-top: 40px;
+    }
+  </style>
+</head>
+<body>
+  <h1>🔐 Мой сейф паролей</h1>
+  <div id="list" class="service-list"></div>
+  <p id="empty" class="empty-tip" style="display:none;">Пока нет записей. Добавьте данные в код.</p>
+
+  <dialog id="detailDialog">
+    <h2 id="dialogTitle"></h2>
+    <div class="field">
+      <label>Логин / Email</label>
+      <div id="dialogUser" class="value"></div>
+    </div>
+    <div class="field">
+      <label>Пароль</label>
+      <div id="dialogPass" class="value"></div>
+    </div>
+    <button onclick="document.getElementById('detailDialog').close()">Закрыть</button>
+  </dialog>
+
+  <script>
+    // ========== 在这里修改你的数据 ==========
+    // 格式：{ name: "服务名", user: "账号", pass: "密码" }
+    const DATA = [
+      { name: "GitHub", user: "your@email.com", pass: "your-github-password" },
+      { name: "Google", user: "your@gmail.com", pass: "your-google-password" },
+      { name: "Bank", user: "your-bank-login", pass: "your-bank-password" }
+    ];
+    // ========================================
+
+    const listEl = document.getElementById('list');
+    const emptyEl = document.getElementById('empty');
+    const dialog = document.getElementById('detailDialog');
+
+    function render() {
+      listEl.innerHTML = '';
+      if (DATA.length === 0) {
+        emptyEl.style.display = 'block';
+        return;
+      }
+      emptyEl.style.display = 'none';
+      DATA.forEach(item => {
+        const div = document.createElement('div');
+        div.className = 'service-item';
+        div.innerHTML = `<span>${escapeHtml(item.name)}</span><span class="arrow">›</span>`;
+        div.onclick = () => showDetail(item);
+        listEl.appendChild(div);
+      });
+    }
+
+    function showDetail(item) {
+      document.getElementById('dialogTitle').textContent = item.name;
+      document.getElementById('dialogUser').textContent = item.user || '—';
+      document.getElementById('dialogPass').textContent = item.pass || '—';
+      dialog.showModal();
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    render();
+  </script>
+</body>
+</html>
